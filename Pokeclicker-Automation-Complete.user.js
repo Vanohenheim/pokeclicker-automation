@@ -11581,6 +11581,9 @@ class AutomationHatchery
  *
  * @note These features modify the game mechanics to give the player an advantage.
  *       Use them at your own risk.
+ *
+ * @note The hacks panel is displayed as a card in the main game interface,
+ *       similar to the original PokeClicker Hacks userscript.
  */
 class AutomationHacks
 {
@@ -11605,34 +11608,25 @@ class AutomationHacks
 
     /**
      * @brief Hacks definition table
-     *        Each entry: [oakItemIndex or multiplierName, displayName, multiplier, settingId, category]
+     *        Each entry: [oakItemIndex or multiplierName, displayName, multiplier, settingId]
      */
     static HacksList = [
-        [0, "Catch rate", 10, "CatchRate", "capture"],
-        ["shiny", "Shiny chance", 10, "ShinyChance", "capture"],
-        ["roaming", "Roaming chance", 10, "RoamingChance", "capture"],
-        ["exp", "Experience", 10, "Experience", "progression"],
-        [4, "Egg step", 10, "EggStep", "progression"],
-        ["money", "Money", 50, "Money", "economy"],
-        ["dungeonToken", "Dungeon token", 50, "DungeonToken", "economy"],
-        ["clickAttack", "Click attack", 100, "ClickAttack", "combat"],
-        ["pokemonAttack", "Pokemon attack", 100, "PokemonAttack", "combat"],
-        [4, "Berry growth", 100, "BerryGrowth", "farming"],
-        [8, "Berry mutation", 100, "BerryMutation", "farming"],
-        [9, "Berry replant", 100, "BerryReplant", "farming"],
-        [7, "Mine energy", 100, "MineEnergy", "mining"],
-        [10, "Mine damage", 100, "MineDamage", "mining"],
-        [11, "Mine award", 100, "MineAward", "mining"]
+        [0, "Catch rate", 10, "CatchRate"],
+        ["shiny", "Shiny chance", 10, "ShinyChance"],
+        ["roaming", "Roaming chance", 10, "RoamingChance"],
+        ["exp", "Experience", 10, "Experience"],
+        [4, "Egg step", 10, "EggStep"],
+        ["money", "Money", 50, "Money"],
+        ["dungeonToken", "Dungeon token", 50, "DungeonToken"],
+        ["clickAttack", "Click attack", 100, "ClickAttack"],
+        ["pokemonAttack", "Pokemon attack", 100, "PokemonAttack"],
+        [4, "Berry growth", 100, "BerryGrowth"],
+        [8, "Berry mutation", 100, "BerryMutation"],
+        [9, "Berry replant", 100, "BerryReplant"],
+        [7, "Mine energy", 100, "MineEnergy"],
+        [10, "Mine damage", 100, "MineDamage"],
+        [11, "Mine award", 100, "MineAward"]
     ];
-
-    static Categories = {
-        capture: "Capture",
-        progression: "Progression",
-        economy: "Economy",
-        combat: "Combat",
-        farming: "Farming",
-        mining: "Mining"
-    };
 
     /**
      * @brief Builds the menu
@@ -11643,7 +11637,7 @@ class AutomationHacks
     {
         if (initStep == Automation.InitSteps.BuildMenu)
         {
-            this.__internal__buildMenu();
+            this.__internal__buildPanel();
         }
         else if (initStep == Automation.InitSteps.Finalize)
         {
@@ -11653,111 +11647,98 @@ class AutomationHacks
     }
 
     /**
-     * @brief Builds the hacks menu
+     * @brief Builds the hacks panel as a card in the main game interface
      */
-    static __internal__buildMenu()
+    static __internal__buildPanel()
     {
-        // Add the related buttons to the automation menu
-        this.__internal__hacksContainer = document.createElement("div");
-        Automation.Menu.AutomationButtonsDiv.appendChild(this.__internal__hacksContainer);
+        // Create the main container (col-lg-2 like the original script)
+        const hackCol = document.createElement("div");
+        hackCol.className = "col-lg-2 order-lg-first";
+        hackCol.id = "automationHacksContainer";
 
-        Automation.Menu.addSeparator(this.__internal__hacksContainer);
+        // Build the card HTML
+        let html = `
+        <div class="card border-secondary mb-3">
+            <div class="card-header p-0" data-toggle="collapse" href="#automationHackBody" aria-expanded="true" style="cursor: pointer;">
+                <span>⚠️ Hacks ⚠️</span>
+            </div>
+            <div id="automationHackBody" class="card-body show p-0">
+                <table class="table table-bordered m-0" style="font-size: 0.825rem;">
+        `;
 
-        const hacksTooltip = "Game mechanics modifiers (use at your own risk)"
-                           + Automation.Menu.TooltipSeparator
-                           + "Each hack can be individually enabled/disabled\n"
-                           + "in the advanced settings panel";
-        const hacksButton =
-            Automation.Menu.addAutomationButton("Hacks", this.Settings.FeatureEnabled, hacksTooltip, this.__internal__hacksContainer);
-        hacksButton.addEventListener("click", this.toggleAllHacks.bind(this), false);
-
-        // Build advanced settings panel
-        const hacksSettingPanel = Automation.Menu.addSettingPanel(hacksButton.parentElement.parentElement);
-
-        const titleDiv = Automation.Menu.createTitleElement("⚠️ Hacks advanced settings ⚠️");
-        titleDiv.style.marginBottom = "10px";
-        hacksSettingPanel.appendChild(titleDiv);
-
-        const warningDiv = document.createElement("div");
-        warningDiv.style.color = "#ff6b6b";
-        warningDiv.style.fontSize = "0.85em";
-        warningDiv.style.marginBottom = "10px";
-        warningDiv.style.textAlign = "center";
-        warningDiv.innerHTML = "These hacks modify game mechanics.<br>Use at your own risk!";
-        hacksSettingPanel.appendChild(warningDiv);
-
-        // Group hacks by category
-        const hacksByCategory = {};
+        // Add each hack row
         for (const hack of this.HacksList)
         {
-            const category = hack[4];
-            if (!hacksByCategory[category])
-            {
-                hacksByCategory[category] = [];
-            }
-            hacksByCategory[category].push(hack);
+            const [itemIndex, displayName, multiplier, settingName] = hack;
+            const settingId = this.Settings[settingName];
+            const isEnabled = Automation.Utils.LocalStorage.getValue(settingId) === "true";
+
+            html += `
+            <tr>
+                <td colspan="2" style="padding: 0.25rem; text-align: left;">${displayName} (x${multiplier})</td>
+                <td style="width: 2rem; text-align: center;">
+                    <span id="${settingId}" class="automation-toggle-button" checked="${isEnabled}" style="cursor: pointer;"></span>
+                </td>
+            </tr>
+            `;
         }
 
-        // Build a category for each group
-        for (const [categoryKey, categoryHacks] of Object.entries(hacksByCategory))
+        html += `
+                </table>
+            </div>
+        </div>
+        `;
+
+        hackCol.innerHTML = html;
+
+        // Add the panel to the main game container
+        const mainContainer = document.querySelector(".justify-content-lg-center");
+        if (mainContainer)
         {
-            const categoryName = this.Categories[categoryKey] || categoryKey;
-            const categoryContainer = Automation.Menu.createSettingCategory(categoryName);
-            hacksSettingPanel.appendChild(categoryContainer);
-
-            for (const hack of categoryHacks)
-            {
-                const [itemIndex, displayName, multiplier, settingName] = hack;
-                const settingId = this.Settings[settingName];
-
-                const tooltip = `Multiplies ${displayName.toLowerCase()} by x${multiplier}`
-                              + Automation.Menu.TooltipSeparator
-                              + "When disabled, reverts to normal game value";
-
-                Automation.Menu.addLabeledAdvancedSettingsToggleButton(
-                    `${displayName} (x${multiplier})`,
-                    settingId,
-                    tooltip,
-                    categoryContainer
-                );
-            }
+            mainContainer.prepend(hackCol);
         }
+        else
+        {
+            // Fallback: add to body if main container not found
+            document.body.prepend(hackCol);
+        }
+
+        // Attach event listeners to toggle buttons
+        this.__internal__attachToggleListeners();
+
+        // Apply saved states
+        this.__internal__applySavedStates();
     }
 
     /**
-     * @brief Toggles all hacks on or off
-     *
-     * @param enable: [Optional] If a boolean is passed, it will be used to set the right state.
-     *                Otherwise, the local storage value will be used
+     * @brief Attaches click event listeners to all toggle buttons
      */
-    static toggleAllHacks(enable)
+    static __internal__attachToggleListeners()
     {
-        // If we got the click event, use the button status
-        if ((enable !== true) && (enable !== false))
-        {
-            enable = (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true");
-        }
-
         for (const hack of this.HacksList)
         {
             const [, , , settingName] = hack;
             const settingId = this.Settings[settingName];
-            Automation.Utils.LocalStorage.setValue(settingId, enable);
-            this.__internal__applyHack(hack, enable);
-
-            // Update the toggle button visual state
             const toggleButton = document.getElementById(settingId);
+
             if (toggleButton)
             {
-                toggleButton.setAttribute("checked", enable ? "true" : "false");
+                toggleButton.onclick = function()
+                {
+                    const isChecked = toggleButton.getAttribute("checked") == "true";
+                    const newState = !isChecked;
+                    toggleButton.setAttribute("checked", newState ? "true" : "false");
+                    Automation.Utils.LocalStorage.setValue(settingId, newState);
+                    this.__internal__applyHack(hack, newState);
+                }.bind(this);
             }
         }
     }
 
     /**
-     * @brief Restores the hacks state from local storage
+     * @brief Applies all saved hack states from local storage
      */
-    static __internal__restoreState()
+    static __internal__applySavedStates()
     {
         for (const hack of this.HacksList)
         {
@@ -11772,9 +11753,17 @@ class AutomationHacks
     }
 
     /**
+     * @brief Restores the hacks state from local storage
+     */
+    static __internal__restoreState()
+    {
+        this.__internal__applySavedStates();
+    }
+
+    /**
      * @brief Applies or reverts a hack
      *
-     * @param hack: The hack definition [itemIndex, displayName, multiplier, settingName, category]
+     * @param hack: The hack definition [itemIndex, displayName, multiplier, settingName]
      * @param enable: True to apply the hack, false to revert it
      */
     static __internal__applyHack(hack, enable)
@@ -11824,8 +11813,6 @@ class AutomationHacks
             this.__internal__applyHack(hack, false);
         }
     }
-
-    static __internal__hacksContainer = null;
 }
 
 /**
