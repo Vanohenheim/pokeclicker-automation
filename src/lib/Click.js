@@ -5,7 +5,8 @@ class AutomationClick
 {
     static Settings = {
                           FeatureEnabled: "Click-Enabled",
-                          ClickInterval: "Click-ClickInterval"
+                          ClickInterval: "Click-ClickInterval",
+                          QuickCatchEnabled: "Click-QuickCatchEnabled"
                       };
 
     /**
@@ -39,6 +40,52 @@ class AutomationClick
         {
             // Restore previous session state
             this.toggleAutoClick();
+            this.toggleQuickCatch();
+        }
+    }
+
+    /**
+     * @brief Toggles the 'Quick Catch' feature
+     *
+     * When enabled, sets catch time to 100 for all pokeballs (instant capture).
+     * When disabled, restores the original catch times.
+     *
+     * @param enable: [Optional] If a boolean is passed, it will be used to set the right state.
+     *                Otherwise, the local storage value will be used
+     */
+    static toggleQuickCatch(enable)
+    {
+        // If we got the click event, use the button status
+        if ((enable !== true) && (enable !== false))
+        {
+            enable = (Automation.Utils.LocalStorage.getValue(this.Settings.QuickCatchEnabled) === "true");
+        }
+
+        if (enable)
+        {
+            // Save original catch times if not already saved
+            if (this.__internal__originalCatchTimes === null)
+            {
+                this.__internal__originalCatchTimes = App.game.pokeballs.pokeballs.map(p => p.catchTime);
+            }
+
+            // Set catch time to 100 for all pokeballs
+            for (const pokeball of App.game.pokeballs.pokeballs)
+            {
+                pokeball.catchTime = 100;
+            }
+        }
+        else
+        {
+            // Restore original catch times
+            if (this.__internal__originalCatchTimes !== null)
+            {
+                App.game.pokeballs.pokeballs.forEach((pokeball, i) =>
+                {
+                    pokeball.catchTime = this.__internal__originalCatchTimes[i];
+                });
+                this.__internal__originalCatchTimes = null;
+            }
         }
     }
 
@@ -89,6 +136,7 @@ class AutomationClick
     static __internal__autoClickLoop = null;
     static __internal__container = null;
     static __internal__activeTimeouts = new Map();
+    static __internal__originalCatchTimes = null;
 
     /**
      * @brief Builds the menu
@@ -97,41 +145,16 @@ class AutomationClick
     {
         this.__internal__container = document.createElement('div');
 
-        // Add quick catch button (instant capture - sets catch time to 100 for all pokeballs)
-        const quickCatchTooltip = "Instantly sets catch time to 100\nfor all pokeballs (instant capture)";
-        const quickCatchButton = document.createElement("span");
-        quickCatchButton.classList.add("btn", "btn-warning");
-        quickCatchButton.style.width = "auto";
-        quickCatchButton.style.height = "20px";
-        quickCatchButton.style.padding = "0px 10px";
-        quickCatchButton.style.borderRadius = "4px";
-        quickCatchButton.style.fontSize = ".875rem";
-        quickCatchButton.style.cursor = "pointer";
-        quickCatchButton.textContent = "⚡ Quick Catch";
-        quickCatchButton.onclick = function()
-        {
-            for (const pokeball of App.game.pokeballs.pokeballs)
-            {
-                pokeball.catchTime = 100;
-            }
-            quickCatchButton.disabled = true;
-            quickCatchButton.classList.remove("btn-warning");
-            quickCatchButton.classList.add("btn-secondary");
-            quickCatchButton.textContent = "✓ Caught";
-        };
+        // Set default for quick catch (disabled by default)
+        Automation.Utils.LocalStorage.setDefaultValue(this.Settings.QuickCatchEnabled, false);
 
-        const quickCatchContainer = document.createElement("div");
-        quickCatchContainer.style.paddingLeft = "10px";
-        quickCatchContainer.style.paddingRight = "10px";
-        quickCatchContainer.style.marginBottom = "5px";
-        const quickCatchLabel = document.createElement("span");
-        quickCatchLabel.innerHTML = "Quick Catch :";
-        quickCatchLabel.style.marginRight = "10px";
-        quickCatchContainer.appendChild(quickCatchLabel);
-        quickCatchContainer.appendChild(quickCatchButton);
-        quickCatchContainer.classList.add("hasAutomationTooltip");
-        quickCatchContainer.setAttribute("automation-tooltip-text", quickCatchTooltip);
-        this.__internal__container.appendChild(quickCatchContainer);
+        // Add quick catch toggle button
+        const quickCatchTooltip = "Sets catch time to 100 for all pokeballs\n(instant capture)"
+                                + Automation.Menu.TooltipSeparator
+                                + "Restores normal catch times when disabled";
+        const quickCatchButton =
+            Automation.Menu.addAutomationButton("⚡ Quick Catch", this.Settings.QuickCatchEnabled, quickCatchTooltip, this.__internal__container);
+        quickCatchButton.addEventListener("click", this.toggleQuickCatch.bind(this), false);
 
         Automation.Menu.addSeparator(this.__internal__container);
 
