@@ -97,6 +97,44 @@ class AutomationClick
     {
         this.__internal__container = document.createElement('div');
 
+        // Add quick catch button (instant capture - sets catch time to 100 for all pokeballs)
+        const quickCatchTooltip = "Instantly sets catch time to 100\nfor all pokeballs (instant capture)";
+        const quickCatchButton = document.createElement("span");
+        quickCatchButton.classList.add("btn", "btn-warning");
+        quickCatchButton.style.width = "auto";
+        quickCatchButton.style.height = "20px";
+        quickCatchButton.style.padding = "0px 10px";
+        quickCatchButton.style.borderRadius = "4px";
+        quickCatchButton.style.fontSize = ".875rem";
+        quickCatchButton.style.cursor = "pointer";
+        quickCatchButton.textContent = "⚡ Quick Catch";
+        quickCatchButton.onclick = function()
+        {
+            for (const pokeball of App.game.pokeballs.pokeballs)
+            {
+                pokeball.catchTime = 100;
+            }
+            quickCatchButton.disabled = true;
+            quickCatchButton.classList.remove("btn-warning");
+            quickCatchButton.classList.add("btn-secondary");
+            quickCatchButton.textContent = "✓ Caught";
+        };
+
+        const quickCatchContainer = document.createElement("div");
+        quickCatchContainer.style.paddingLeft = "10px";
+        quickCatchContainer.style.paddingRight = "10px";
+        quickCatchContainer.style.marginBottom = "5px";
+        const quickCatchLabel = document.createElement("span");
+        quickCatchLabel.innerHTML = "Quick Catch :";
+        quickCatchLabel.style.marginRight = "10px";
+        quickCatchContainer.appendChild(quickCatchLabel);
+        quickCatchContainer.appendChild(quickCatchButton);
+        quickCatchContainer.classList.add("hasAutomationTooltip");
+        quickCatchContainer.setAttribute("automation-tooltip-text", quickCatchTooltip);
+        this.__internal__container.appendChild(quickCatchContainer);
+
+        Automation.Menu.addSeparator(this.__internal__container);
+
         // Add auto click button
         const autoClickTooltip = "Attack clicks are performed every 50ms"
                                + Automation.Menu.TooltipSeparator
