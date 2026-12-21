@@ -73,15 +73,50 @@ class AutomationHacks
 
         Automation.Menu.addSeparator(this.__internal__hacksContainer);
 
-        const hacksTooltip = "Game modifiers (use at your own risk)"
-                           + Automation.Menu.TooltipSeparator
-                           + "Set custom multiplier values in advanced settings";
-        const hacksButton =
-            Automation.Menu.addAutomationButton("Hacks", this.Settings.FeatureEnabled, hacksTooltip, this.__internal__hacksContainer);
-        hacksButton.addEventListener("click", this.toggleAllHacks.bind(this), false);
+        // Create a simple title button (no On/Off toggle) that opens the settings panel
+        const hacksTitleContainer = document.createElement("div");
+        hacksTitleContainer.style.paddingLeft = "10px";
+        hacksTitleContainer.style.paddingRight = "10px";
+        hacksTitleContainer.style.cursor = "pointer";
 
-        // Minimalist advanced settings panel
-        const panel = Automation.Menu.addSettingPanel(hacksButton.parentElement.parentElement);
+        const hacksTitle = document.createElement("span");
+        hacksTitle.innerHTML = "Hacks";
+        hacksTitle.style.fontWeight = "bold";
+        hacksTitleContainer.appendChild(hacksTitle);
+
+        // Add a small arrow indicator
+        const arrow = document.createElement("span");
+        arrow.innerHTML = " ▶";
+        arrow.style.fontSize = "0.8em";
+        hacksTitleContainer.appendChild(arrow);
+
+        this.__internal__hacksContainer.appendChild(hacksTitleContainer);
+
+        // Build the settings panel (hidden by default, shown on click)
+        const panel = Automation.Menu.addSettingPanel(hacksTitleContainer);
+
+        // Toggle panel visibility on title click
+        hacksTitleContainer.onclick = function()
+        {
+            const placeholder = hacksTitleContainer.querySelector(".automation-setting-placeholder");
+            if (placeholder)
+            {
+                const panelContainer = placeholder.querySelector(".automation-setting-menu-container");
+                if (panelContainer)
+                {
+                    if (panelContainer.hasAttribute("automation-visible"))
+                    {
+                        panelContainer.removeAttribute("automation-visible");
+                        arrow.innerHTML = " ▶";
+                    }
+                    else
+                    {
+                        panelContainer.setAttribute("automation-visible", "true");
+                        arrow.innerHTML = " ▼";
+                    }
+                }
+            }
+        };
 
         // Compact style for the hacks list
         const style = document.createElement('style');
