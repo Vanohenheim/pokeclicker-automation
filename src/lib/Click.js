@@ -153,7 +153,7 @@ class AutomationClick
                                 + Automation.Menu.TooltipSeparator
                                 + "Restores normal catch times when disabled";
         const quickCatchButton =
-            Automation.Menu.addAutomationButton("⚡ Quick Catch", this.Settings.QuickCatchEnabled, quickCatchTooltip, this.__internal__container);
+            Automation.Menu.addAutomationButton("Quick Catch", this.Settings.QuickCatchEnabled, quickCatchTooltip, this.__internal__container);
         quickCatchButton.addEventListener("click", this.toggleQuickCatch.bind(this), false);
 
         Automation.Menu.addSeparator(this.__internal__container);
