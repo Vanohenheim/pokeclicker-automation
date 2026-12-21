@@ -14,6 +14,7 @@ class Automation
     static Farm = AutomationFarm;
     static Focus = AutomationFocus;
     static Hatchery = AutomationHatchery;
+    static Hacks = AutomationHacks;
     static Items = AutomationItems;
     static Notifications = AutomationNotifications;
     static Menu = AutomationMenu;
@@ -70,6 +71,7 @@ class Automation
                     this.Underground.initialize(initStep);
                     this.Farm.initialize(initStep);
                     this.Shop.initialize(initStep);
+                    this.Hacks.initialize(initStep);
                     this.Items.initialize(initStep);
                     this.Notifications.initialize(initStep);
 
