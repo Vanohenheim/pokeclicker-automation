@@ -64,7 +64,7 @@ class AutomationHacks
     }
 
     /**
-     * @brief Builds a minimalist hacks menu
+     * @brief Builds the hacks menu with master switch
      */
     static __internal__buildMenu()
     {
@@ -73,50 +73,15 @@ class AutomationHacks
 
         Automation.Menu.addSeparator(this.__internal__hacksContainer);
 
-        // Create a simple title button (no On/Off toggle) that opens the settings panel
-        const hacksTitleContainer = document.createElement("div");
-        hacksTitleContainer.style.paddingLeft = "10px";
-        hacksTitleContainer.style.paddingRight = "10px";
-        hacksTitleContainer.style.cursor = "pointer";
+        const hacksTooltip = "Master switch for all hacks\n"
+                           + "Off = all hacks disabled and individual toggles locked\n"
+                           + "On = individual toggles are unlocked (hacks not auto-activated)";
+        const hacksButton =
+            Automation.Menu.addAutomationButton("Hacks", this.Settings.FeatureEnabled, hacksTooltip, this.__internal__hacksContainer);
+        hacksButton.addEventListener("click", this.toggleAllHacks.bind(this), false);
 
-        const hacksTitle = document.createElement("span");
-        hacksTitle.innerHTML = "Hacks";
-        hacksTitle.style.fontWeight = "bold";
-        hacksTitleContainer.appendChild(hacksTitle);
-
-        // Add a small arrow indicator
-        const arrow = document.createElement("span");
-        arrow.innerHTML = " ▶";
-        arrow.style.fontSize = "0.8em";
-        hacksTitleContainer.appendChild(arrow);
-
-        this.__internal__hacksContainer.appendChild(hacksTitleContainer);
-
-        // Build the settings panel (hidden by default, shown on click)
-        const panel = Automation.Menu.addSettingPanel(hacksTitleContainer);
-
-        // Toggle panel visibility on title click
-        hacksTitleContainer.onclick = function()
-        {
-            const placeholder = hacksTitleContainer.querySelector(".automation-setting-placeholder");
-            if (placeholder)
-            {
-                const panelContainer = placeholder.querySelector(".automation-setting-menu-container");
-                if (panelContainer)
-                {
-                    if (panelContainer.hasAttribute("automation-visible"))
-                    {
-                        panelContainer.removeAttribute("automation-visible");
-                        arrow.innerHTML = " ▶";
-                    }
-                    else
-                    {
-                        panelContainer.setAttribute("automation-visible", "true");
-                        arrow.innerHTML = " ▼";
-                    }
-                }
-            }
-        };
+        // Build the settings panel
+        const panel = Automation.Menu.addSettingPanel(hacksButton.parentElement.parentElement);
 
         // Compact style for the hacks list
         const style = document.createElement('style');
@@ -143,6 +108,10 @@ class AutomationHacks
                 padding: 0 2px !important;
                 font-size: 0.8em !important;
             }
+            .hack-row.locked {
+                opacity: 0.4;
+                pointer-events: none;
+            }
         `;
         document.head.appendChild(style);
 
@@ -150,6 +119,9 @@ class AutomationHacks
         {
             this.__internal__buildHackRow(hack, panel);
         }
+
+        // Set initial locked state based on master switch
+        this.__internal__updateLockState();
     }
 
     /**
@@ -163,6 +135,7 @@ class AutomationHacks
 
         const row = document.createElement("div");
         row.className = "hack-row";
+        row.id = `hack-row-${settingPrefix}`;
 
         const label = document.createElement("label");
         label.textContent = displayName;
@@ -178,7 +151,8 @@ class AutomationHacks
         {
             const value = parseInt(valueInput.innerText) || defaultMultiplier;
             Automation.Utils.LocalStorage.setValue(valueSettingId, value);
-            if (Automation.Utils.LocalStorage.getValue(enabledSettingId) === "true")
+            if (Automation.Utils.LocalStorage.getValue(enabledSettingId) === "true"
+                && Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true")
             {
                 this.__internal__applyHack(hack, true);
             }
@@ -190,6 +164,11 @@ class AutomationHacks
         const toggle = Automation.Menu.addLocalStorageBoundToggleButton(enabledSettingId);
         toggle.onclick = function()
         {
+            // Only allow toggle if master switch is On
+            if (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) !== "true")
+            {
+                return;
+            }
             const isChecked = toggle.getAttribute("checked") == "true";
             const newState = !isChecked;
             toggle.setAttribute("checked", newState ? "true" : "false");
@@ -202,41 +181,81 @@ class AutomationHacks
         parent.appendChild(row);
     }
 
+    /**
+     * @brief Master switch: Off disables all hacks and locks individual toggles.
+     *        On unlocks individual toggles without activating any hack.
+     */
     static toggleAllHacks(enable)
     {
-        // If we got the click event, use the button status
         if ((enable !== true) && (enable !== false))
         {
             enable = (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true");
         }
 
+        if (!enable)
+        {
+            // Master OFF: disable all hacks
+            for (const hack of this.HacksList)
+            {
+                const [, , , settingPrefix] = hack;
+                this.__internal__applyHack(hack, false);
+            }
+        }
+        // Master ON: do nothing to individual hacks, just unlock toggles
+
+        this.__internal__updateLockState();
+    }
+
+    /**
+     * @brief Updates the locked/unlocked visual state of individual hack rows
+     */
+    static __internal__updateLockState()
+    {
+        const isMasterOn = Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true";
+
         for (const hack of this.HacksList)
         {
             const [, , , settingPrefix] = hack;
-            const enabledSettingId = this.getSettingId(settingPrefix);
-            Automation.Utils.LocalStorage.setValue(enabledSettingId, enable);
-            this.__internal__applyHack(hack, enable);
-
-            const toggleButton = document.getElementById(enabledSettingId);
-            if (toggleButton)
+            const row = document.getElementById(`hack-row-${settingPrefix}`);
+            if (row)
             {
-                toggleButton.setAttribute("checked", enable ? "true" : "false");
+                if (isMasterOn)
+                {
+                    row.classList.remove("locked");
+                }
+                else
+                {
+                    row.classList.add("locked");
+                }
             }
         }
     }
 
+    /**
+     * @brief Restores the hacks state from local storage
+     */
     static __internal__restoreState()
     {
-        for (const hack of this.HacksList)
+        const isMasterOn = Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true";
+
+        if (isMasterOn)
         {
-            const [, , , settingPrefix] = hack;
-            if (Automation.Utils.LocalStorage.getValue(this.getSettingId(settingPrefix)) === "true")
+            for (const hack of this.HacksList)
             {
-                this.__internal__applyHack(hack, true);
+                const [, , , settingPrefix] = hack;
+                if (Automation.Utils.LocalStorage.getValue(this.getSettingId(settingPrefix)) === "true")
+                {
+                    this.__internal__applyHack(hack, true);
+                }
             }
         }
+
+        this.__internal__updateLockState();
     }
 
+    /**
+     * @brief Applies or reverts a hack with its configured multiplier value
+     */
     static __internal__applyHack(hack, enable)
     {
         const [itemIndex, , defaultMultiplier, settingPrefix] = hack;
