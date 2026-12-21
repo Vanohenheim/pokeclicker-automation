@@ -68,10 +68,10 @@ class Automation
                     this.Click.initialize(initStep);
                     this.Focus.initialize(initStep);
                     this.Hatchery.initialize(initStep);
-                    this.Hacks.initialize(initStep);
                     this.Underground.initialize(initStep);
                     this.Farm.initialize(initStep);
                     this.Shop.initialize(initStep);
+                    this.Hacks.initialize(initStep);
                     this.Items.initialize(initStep);
                     this.Notifications.initialize(initStep);
 
