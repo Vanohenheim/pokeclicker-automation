@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Pokeclicker Automation v3 (with Hacks)
+// @name         Pokeclicker Automation v4 (with Hacks)
 // @namespace    https://github.com/iShadowFrost/pokeclicker-automation/
-// @version      0.5
+// @version      0.6
 // @description  Automation for pokeclicker.com - Fork with Hacks component
 // @author       GARCIN David (original), iShadowFrost (fork)
 // @match        https://www.pokeclicker.com
@@ -10,7 +10,7 @@
 // ==/UserScript==
 
 // Load from specific commit to bypass GitHub raw cache
-var releaseLabel = "6b345a6e673dc8be1d2813c3e164c6dfa874bcd9";
+var releaseLabel = "eb6a95a6fdf79b7660a3ecbc5efa150776fba7db";
 
 // Set this to true if you want no feature to be enabled by default
 var disableFeaturesByDefault = false;
