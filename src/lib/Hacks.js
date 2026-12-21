@@ -169,24 +169,14 @@ class AutomationHacks
 
     static toggleAllHacks(enable)
     {
+        // If we got the click event, use the button status
         if ((enable !== true) && (enable !== false))
         {
             enable = (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true");
         }
 
-        for (const hack of this.HacksList)
-        {
-            const [, , , settingPrefix] = hack;
-            const enabledSettingId = this.getSettingId(settingPrefix);
-            Automation.Utils.LocalStorage.setValue(enabledSettingId, enable);
-            this.__internal__applyHack(hack, enable);
-
-            const toggleButton = document.getElementById(enabledSettingId);
-            if (toggleButton)
-            {
-                toggleButton.setAttribute("checked", enable ? "true" : "false");
-            }
-        }
+        // Only update the global state, do NOT affect individual hacks
+        // Each hack is controlled independently via its own toggle
     }
 
     static __internal__restoreState()
