@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pokeclicker Automation (iShadowFrost fork)
 // @namespace    https://github.com/iShadowFrost/pokeclicker-automation/
-// @version      0.2
+// @version      0.3
 // @description  Automation for pokeclicker.com - Fork with Hacks component
 // @author       GARCIN David (original), iShadowFrost (fork)
 // @match        https://www.pokeclicker.com
@@ -9,8 +9,8 @@
 // @grant        none
 // ==/UserScript==
 
-// Load from iShadowFrost fork, branch with Hacks component
-var releaseLabel = "vibe/add-hacks-component-b0f847";
+// Load from iShadowFrost fork, master branch (updated)
+var releaseLabel = "master";
 
 // Set this to true if you want no feature to be enabled by default
 var disableFeaturesByDefault = false;
