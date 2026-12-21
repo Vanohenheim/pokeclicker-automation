@@ -1,12 +1,14 @@
 // ==UserScript==
-// @name         Pokeclicker Automation (iShadowFrost fork)
+// @name         Pokeclicker Automation v2 (with Hacks)
 // @namespace    https://github.com/iShadowFrost/pokeclicker-automation/
-// @version      0.3
+// @version      0.4
 // @description  Automation for pokeclicker.com - Fork with Hacks component
 // @author       GARCIN David (original), iShadowFrost (fork)
 // @match        https://www.pokeclicker.com
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=pokeclicker.com
 // @grant        none
+// @updateURL    https://raw.githubusercontent.com/iShadowFrost/pokeclicker-automation/master/Pokeclicker-Automation-Hacks.user.js
+// @downloadURL  https://raw.githubusercontent.com/iShadowFrost/pokeclicker-automation/master/Pokeclicker-Automation-Hacks.user.js
 // ==/UserScript==
 
 // Load from iShadowFrost fork, master branch (updated)
