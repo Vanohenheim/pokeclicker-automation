@@ -2,7 +2,7 @@
 // @name            Pokeclicker Automation Complete
 // @name:fr         Pokeclicker Automation Complete
 // @namespace       https://github.com/iShadowFrost/pokeclicker-automation/
-// @version         1.0.0
+// @version         1.0.1
 // @description     Automation for pokeclicker.com | Auto click | Auto quests | Auto achievements | Auto mine | Auto farm | Auto hatch | Hacks | and more ...
 // @description:fr  Automatisation pour pokeclicker.com | Click auto | Quests auto | Achievements auto | Minage auto | Culture auto | Couveuse auto | Hacks | et plus encore ...
 // @author          GARCIN David (original), iShadowFrost (compilation)
@@ -17,18 +17,6 @@
 // POKCLICKER AUTOMATION - COMPLETE STANDALONE VERSION
 // Compiled from: https://github.com/iShadowFrost/pokeclicker-automation
 // ============================================================
-
-// Wait for the game to load
-(function waitForGame() {
-    if (typeof App === 'undefined' || !App.game || !App.game.worker) {
-        setTimeout(waitForGame, 200);
-        return;
-    }
-    // Game is ready, continue
-    initAutomation();
-})();
-
-function initAutomation() {
 
 // ===== Focus Components =====
 /**
@@ -16743,7 +16731,24 @@ class Automation
 }
 
 
-    // Start the automation
-    Automation.start(false, false);
-}
+// ============================================================
+// STARTUP: Wait for the game to be ready, then start automation
+// ============================================================
+
+(function waitForGameAndStart() {
+    if (typeof App === 'undefined' || !App.game || !App.game.worker || !(App.game.worker instanceof Worker)) {
+        setTimeout(waitForGameAndStart, 200);
+        return;
+    }
+
+    // Wait for the game window to finish loading
+    const gameCheck = setInterval(function() {
+        const gameEl = document.getElementById("game");
+        if (gameEl && !gameEl.classList.contains("loading")) {
+            clearInterval(gameCheck);
+            console.log(`[${GameConstants.formatDate(new Date())}] %cStarting automation..`, "color:#8e44ad;font-weight:900;");
+            Automation.start(false, false);
+        }
+    }, 200);
+})();
 
