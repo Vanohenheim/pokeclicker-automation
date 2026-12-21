@@ -7,27 +7,12 @@
 class AutomationHacks
 {
     static Settings = {
-                          FeatureEnabled: "Hacks-Enabled",
-                          CatchRate: "Hacks-CatchRate",
-                          ShinyChance: "Hacks-ShinyChance",
-                          RoamingChance: "Hacks-RoamingChance",
-                          Experience: "Hacks-Experience",
-                          EggStep: "Hacks-EggStep",
-                          Money: "Hacks-Money",
-                          DungeonToken: "Hacks-DungeonToken",
-                          ClickAttack: "Hacks-ClickAttack",
-                          PokemonAttack: "Hacks-PokemonAttack",
-                          BerryGrowth: "Hacks-BerryGrowth",
-                          BerryMutation: "Hacks-BerryMutation",
-                          BerryReplant: "Hacks-BerryReplant",
-                          MineEnergy: "Hacks-MineEnergy",
-                          MineDamage: "Hacks-MineDamage",
-                          MineAward: "Hacks-MineAward"
+                          FeatureEnabled: "Hacks-Enabled"
                       };
 
     /**
      * @brief Hacks definition table organized by category
-     *        Each entry: [oakItemIndex or multiplierName, displayName, multiplier, settingId]
+     *        Each entry: [oakItemIndex or multiplierName, displayName, defaultMultiplier, settingPrefix]
      */
     static HacksByCategory = {
         "Capture": [
@@ -73,6 +58,16 @@ class AutomationHacks
     }
 
     /**
+     * @brief Gets the setting ID for a hack's enabled state
+     */
+    static getSettingId(settingPrefix) { return `Hacks-${settingPrefix}-Enabled`; }
+
+    /**
+     * @brief Gets the setting ID for a hack's multiplier value
+     */
+    static getValueSettingId(settingPrefix) { return `Hacks-${settingPrefix}-Value`; }
+
+    /**
      * @brief Builds the menu
      *
      * @param initStep: The current automation init step
@@ -81,6 +76,7 @@ class AutomationHacks
     {
         if (initStep == Automation.InitSteps.BuildMenu)
         {
+            this.__internal__setDefaultValues();
             this.__internal__buildMenu();
         }
         else if (initStep == Automation.InitSteps.Finalize)
@@ -91,7 +87,20 @@ class AutomationHacks
     }
 
     /**
-     * @brief Builds the hacks menu (following the Hatchery pattern)
+     * @brief Sets default values for all hack settings
+     */
+    static __internal__setDefaultValues()
+    {
+        for (const hack of this.AllHacks)
+        {
+            const [, , defaultMultiplier, settingPrefix] = hack;
+            Automation.Utils.LocalStorage.setDefaultValue(this.getSettingId(settingPrefix), false);
+            Automation.Utils.LocalStorage.setDefaultValue(this.getValueSettingId(settingPrefix), defaultMultiplier);
+        }
+    }
+
+    /**
+     * @brief Builds the hacks menu (following the Hatchery/Shop pattern)
      */
     static __internal__buildMenu()
     {
@@ -104,12 +113,13 @@ class AutomationHacks
         const hacksTooltip = "Game mechanics modifiers (use at your own risk)"
                            + Automation.Menu.TooltipSeparator
                            + "Click the arrow to access advanced settings\n"
-                           + "Each hack can be individually enabled/disabled";
+                           + "Each hack can be individually enabled/disabled\n"
+                           + "and its multiplier value can be customized";
         const hacksButton =
             Automation.Menu.addAutomationButton("Hacks", this.Settings.FeatureEnabled, hacksTooltip, this.__internal__hacksContainer);
         hacksButton.addEventListener("click", this.toggleAllHacks.bind(this), false);
 
-        // Build advanced settings panel (like Hatchery)
+        // Build advanced settings panel
         const hacksSettingPanel = Automation.Menu.addSettingPanel(hacksButton.parentElement.parentElement);
 
         const titleDiv = Automation.Menu.createTitleElement("⚠️ Hacks Settings ⚠️");
@@ -124,21 +134,82 @@ class AutomationHacks
 
             for (const hack of hacks)
             {
-                const [itemIndex, displayName, multiplier, settingName] = hack;
-                const settingId = this.Settings[settingName];
-
-                const tooltip = `Multiplies ${displayName.toLowerCase()} by x${multiplier}`
-                              + Automation.Menu.TooltipSeparator
-                              + "When disabled, reverts to normal game value";
-
-                Automation.Menu.addLabeledAdvancedSettingsToggleButton(
-                    `${displayName} (x${multiplier})`,
-                    settingId,
-                    tooltip,
-                    categoryContainer
-                );
+                this.__internal__buildHackRow(hack, categoryContainer);
             }
         }
+    }
+
+    /**
+     * @brief Builds a single hack row with toggle and value input
+     *
+     * @param hack: The hack definition [itemIndex, displayName, defaultMultiplier, settingPrefix]
+     * @param parent: The parent element to add the row to
+     */
+    static __internal__buildHackRow(hack, parent)
+    {
+        const [itemIndex, displayName, defaultMultiplier, settingPrefix] = hack;
+        const enabledSettingId = this.getSettingId(settingPrefix);
+        const valueSettingId = this.getValueSettingId(settingPrefix);
+
+        // Row container
+        const rowContainer = document.createElement("div");
+        rowContainer.style.paddingLeft = "10px";
+        rowContainer.style.paddingRight = "10px";
+        rowContainer.style.marginBottom = "5px";
+        rowContainer.style.display = "flex";
+        rowContainer.style.alignItems = "center";
+        rowContainer.style.justifyContent = "space-between";
+
+        // Label
+        const label = document.createElement("span");
+        label.innerHTML = displayName;
+        label.style.marginRight = "10px";
+        rowContainer.appendChild(label);
+
+        // Right side: value input + toggle
+        const rightContainer = document.createElement("span");
+        rightContainer.style.display = "flex";
+        rightContainer.style.alignItems = "center";
+        rightContainer.style.gap = "5px";
+
+        // Value input (like Shop's BuyAmount)
+        const valueInput = Automation.Menu.createTextInputElement(4, "[0-9]");
+        valueInput.innerHTML = Automation.Utils.LocalStorage.getValue(valueSettingId) || defaultMultiplier;
+        valueInput.style.width = "40px";
+        valueInput.style.textAlign = "center";
+        valueInput.style.margin = "0px 4px";
+
+        // Save value on change
+        valueInput.oninput = function()
+        {
+            const value = parseInt(valueInput.innerText) || defaultMultiplier;
+            Automation.Utils.LocalStorage.setValue(valueSettingId, value);
+
+            // If hack is enabled, reapply with new value
+            const isEnabled = Automation.Utils.LocalStorage.getValue(enabledSettingId) === "true";
+            if (isEnabled)
+            {
+                this.__internal__applyHack(hack, true);
+            }
+        }.bind(this);
+
+        rightContainer.appendChild(document.createTextNode("x"));
+        rightContainer.appendChild(valueInput);
+
+        // Toggle button
+        const toggleButton = Automation.Menu.addLocalStorageBoundToggleButton(enabledSettingId);
+        toggleButton.onclick = function()
+        {
+            const isChecked = toggleButton.getAttribute("checked") == "true";
+            const newState = !isChecked;
+            toggleButton.setAttribute("checked", newState ? "true" : "false");
+            Automation.Utils.LocalStorage.setValue(enabledSettingId, newState);
+            this.__internal__applyHack(hack, newState);
+        }.bind(this);
+
+        rightContainer.appendChild(toggleButton);
+        rowContainer.appendChild(rightContainer);
+        parent.appendChild(rowContainer);
     }
 
     /**
@@ -157,13 +228,13 @@ class AutomationHacks
 
         for (const hack of this.AllHacks)
         {
-            const [, , , settingName] = hack;
-            const settingId = this.Settings[settingName];
-            Automation.Utils.LocalStorage.setValue(settingId, enable);
+            const [, , , settingPrefix] = hack;
+            const enabledSettingId = this.getSettingId(settingPrefix);
+            Automation.Utils.LocalStorage.setValue(enabledSettingId, enable);
             this.__internal__applyHack(hack, enable);
 
             // Update the toggle button visual state
-            const toggleButton = document.getElementById(settingId);
+            const toggleButton = document.getElementById(enabledSettingId);
             if (toggleButton)
             {
                 toggleButton.setAttribute("checked", enable ? "true" : "false");
@@ -178,9 +249,9 @@ class AutomationHacks
     {
         for (const hack of this.AllHacks)
         {
-            const [, , , settingName] = hack;
-            const settingId = this.Settings[settingName];
-            const isEnabled = Automation.Utils.LocalStorage.getValue(settingId) === "true";
+            const [, , , settingPrefix] = hack;
+            const enabledSettingId = this.getSettingId(settingPrefix);
+            const isEnabled = Automation.Utils.LocalStorage.getValue(enabledSettingId) === "true";
             if (isEnabled)
             {
                 this.__internal__applyHack(hack, true);
@@ -189,15 +260,17 @@ class AutomationHacks
     }
 
     /**
-     * @brief Applies or reverts a hack
+     * @brief Applies or reverts a hack with its configured multiplier value
      *
-     * @param hack: The hack definition [itemIndex, displayName, multiplier, settingName]
+     * @param hack: The hack definition [itemIndex, displayName, defaultMultiplier, settingPrefix]
      * @param enable: True to apply the hack, false to revert it
      */
     static __internal__applyHack(hack, enable)
     {
-        const [itemIndex, displayName, multiplier, settingName] = hack;
-        const multiplierValue = enable ? multiplier : 1;
+        const [itemIndex, displayName, defaultMultiplier, settingPrefix] = hack;
+        const valueSettingId = this.getValueSettingId(settingPrefix);
+        const customValue = parseInt(Automation.Utils.LocalStorage.getValue(valueSettingId)) || defaultMultiplier;
+        const multiplierValue = enable ? customValue : 1;
 
         // Oak items hacks (index 0 or > 8 in original script)
         if ((itemIndex === 0) || (typeof itemIndex === 'number' && itemIndex > 8))
