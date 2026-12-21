@@ -175,8 +175,19 @@ class AutomationHacks
             enable = (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true");
         }
 
-        // Only update the global state, do NOT affect individual hacks
-        // Each hack is controlled independently via its own toggle
+        for (const hack of this.HacksList)
+        {
+            const [, , , settingPrefix] = hack;
+            const enabledSettingId = this.getSettingId(settingPrefix);
+            Automation.Utils.LocalStorage.setValue(enabledSettingId, enable);
+            this.__internal__applyHack(hack, enable);
+
+            const toggleButton = document.getElementById(enabledSettingId);
+            if (toggleButton)
+            {
+                toggleButton.setAttribute("checked", enable ? "true" : "false");
+            }
+        }
     }
 
     static __internal__restoreState()
