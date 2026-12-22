@@ -163,7 +163,13 @@ class AutomationHacks
                     const state = AutomationHacks.__internal__hackStates.get(prefix);
                     if (state && state.enabled)
                     {
-                        console.log(`[AutomationHacks] getBonus("${type}") wrapped → ${result} × ${state.value} = ${result * state.value}`);
+                        // Only log on state change, not on every call (avoids console spam)
+                        const logKey = `${type}:${state.enabled}:${state.value}`;
+                        if (state.lastLoggedKey !== logKey)
+                        {
+                            state.lastLoggedKey = logKey;
+                            console.log(`[AutomationHacks] getBonus("${type}") wrapped → ${result} × ${state.value} = ${result * state.value}`);
+                        }
                         return result * state.value;
                     }
                 }
