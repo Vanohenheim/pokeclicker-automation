@@ -410,6 +410,18 @@ class AutomationHacks
         // Initialize state
         this.__internal__hackStates.set(settingPrefix, { enabled: false, value: defaultMultiplier, lastLoggedValue: null });
 
+        // DIAGNOSTIC: check multiplier instance identity and array state
+        try
+        {
+            const sameInstance = App.game.multiplier === App.game.party?.multiplier;
+            const arrBefore = App.game.multiplier.multipliers?.[key]?.length;
+            console.log(`[AutomationHacks] DIAG ${settingPrefix}: sameInstance=${sameInstance}, arrayLengthBefore=${arrBefore}`);
+        }
+        catch (e)
+        {
+            console.warn(`[AutomationHacks] DIAG ${settingPrefix}: diagnostic failed`, e);
+        }
+
         // Register a single bonus that reads from state.
         // NOTE: the game's Multiplier.addBonus(type, bonusFunction, source) expects 3 args.
         try
@@ -426,7 +438,8 @@ class AutomationHacks
                 }
                 return result;
             }, 'AutomationHacks');
-            console.log(`[AutomationHacks] ✓ ${displayName}: multiplier bonus registered (key: "${key}", source: "AutomationHacks")`);
+            const arrAfter = App.game.multiplier.multipliers?.[key]?.length;
+            console.log(`[AutomationHacks] ✓ ${displayName}: multiplier bonus registered (key: "${key}", source: "AutomationHacks", arrayLengthAfter=${arrAfter})`);
         }
         catch (e)
         {
