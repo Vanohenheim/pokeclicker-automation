@@ -49,6 +49,18 @@ class AutomationHacks
         }
         else if (initStep == Automation.InitSteps.Finalize)
         {
+            // Register multiplier bonuses now that the game is fully loaded
+            try
+            {
+                for (const hack of this.HacksList)
+                {
+                    this.__internal__registerMultiplierBonus(hack);
+                }
+            }
+            catch (e)
+            {
+                console.error("[AutomationHacks] Failed to register multiplier bonuses:", e);
+            }
             this.__internal__restoreState();
         }
     }
@@ -117,7 +129,6 @@ class AutomationHacks
 
         for (const hack of this.HacksList)
         {
-            this.__internal__registerMultiplierBonus(hack);
             this.__internal__buildHackRow(hack, panel);
         }
 
@@ -296,6 +307,7 @@ class AutomationHacks
                 state.enabled = enable;
                 state.value = customValue;
             }
+            // If state not found (bonus not registered), silently ignore
         }
     }
 
@@ -313,15 +325,28 @@ class AutomationHacks
             return;
         }
 
+        // Skip if game multiplier is not available
+        if (typeof App === 'undefined' || !App.game || !App.game.multiplier)
+        {
+            return;
+        }
+
         // Initialize state
         this.__internal__hackStates.set(settingPrefix, { enabled: false, value: defaultMultiplier });
 
         // Register a single bonus that reads from state
-        App.game.multiplier.addBonus(itemIndex, () =>
+        try
         {
-            const state = this.__internal__hackStates.get(settingPrefix);
-            return state && state.enabled ? state.value : 1;
-        });
+            App.game.multiplier.addBonus(itemIndex, () =>
+            {
+                const state = this.__internal__hackStates.get(settingPrefix);
+                return state && state.enabled ? state.value : 1;
+            });
+        }
+        catch (e)
+        {
+            console.error(`[AutomationHacks] Failed to register bonus for ${settingPrefix}:`, e);
+        }
     }
 
     static resetAllHacks()
