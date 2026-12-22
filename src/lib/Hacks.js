@@ -46,6 +46,11 @@ class AutomationHacks
     static __internal__hackStates = new Map();
 
     /**
+     * @brief Original oak item values saved at finalize for proper restoration.
+     */
+    static __internal__originalOakValues = new Map();
+
+    /**
      * @brief Builds the menu
      *
      * @param initStep: The current automation init step
@@ -59,19 +64,7 @@ class AutomationHacks
         }
         else if (initStep == Automation.InitSteps.Finalize)
         {
-            // Register multiplier bonuses now that the game is fully loaded
-            try
-            {
-                for (const hack of this.HacksList)
-                {
-                    this.__internal__registerMultiplierBonus(hack);
-                }
-            }
-            catch (e)
-            {
-                console.error("[AutomationHacks] Failed to register multiplier bonuses:", e);
-            }
-            this.__internal__restoreState();
+            this.__internal__finalize();
         }
     }
 
@@ -83,6 +76,43 @@ class AutomationHacks
             Automation.Utils.LocalStorage.setDefaultValue(this.getSettingId(settingPrefix), false);
             Automation.Utils.LocalStorage.setDefaultValue(this.getValueSettingId(settingPrefix), defaultMultiplier);
         }
+    }
+
+    /**
+     * @brief Finalize step: register bonuses, save original values, restore state
+     */
+    static __internal__finalize()
+    {
+        // Save original oak item values and register multiplier bonuses
+        for (const hack of this.HacksList)
+        {
+            const [key, , , settingPrefix, isOakItem] = hack;
+
+            if (isOakItem)
+            {
+                try
+                {
+                    const oakItem = App.game.oakItems.itemList[key];
+                    if (oakItem)
+                    {
+                        this.__internal__originalOakValues.set(settingPrefix, {
+                            bonusList: [...oakItem.bonusList],
+                            inactiveBonus: oakItem.inactiveBonus
+                        });
+                    }
+                }
+                catch (e)
+                {
+                    console.error(`[AutomationHacks] Failed to save oak item ${settingPrefix}:`, e);
+                }
+            }
+            else
+            {
+                this.__internal__registerMultiplierBonus(hack);
+            }
+        }
+
+        this.__internal__restoreState();
     }
 
     /**
@@ -102,8 +132,12 @@ class AutomationHacks
             Automation.Menu.addAutomationButton("Hacks", this.Settings.FeatureEnabled, hacksTooltip, this.__internal__hacksContainer);
         hacksButton.addEventListener("click", this.toggleAllHacks.bind(this), false);
 
-        // Build the settings panel
+        // Build the settings panel (like Hatchery / Auto Shop advanced settings)
         const panel = Automation.Menu.addSettingPanel(hacksButton.parentElement.parentElement);
+
+        const titleDiv = Automation.Menu.createTitleElement("Hacks advanced settings");
+        titleDiv.style.marginBottom = "10px";
+        panel.appendChild(titleDiv);
 
         // Compact style for the hacks list
         const style = document.createElement('style');
@@ -290,7 +324,6 @@ class AutomationHacks
     {
         const [key, , defaultMultiplier, settingPrefix, isOakItem] = hack;
 
-        // Skip oak item hacks
         if (isOakItem)
         {
             return;
@@ -299,6 +332,13 @@ class AutomationHacks
         // Skip if game multiplier is not available
         if (typeof App === 'undefined' || !App.game || !App.game.multiplier)
         {
+            console.warn(`[AutomationHacks] App.game.multiplier not available, cannot register ${settingPrefix}`);
+            return;
+        }
+
+        if (typeof App.game.multiplier.addBonus !== 'function')
+        {
+            console.warn(`[AutomationHacks] multiplier.addBonus is not a function, cannot register ${settingPrefix}`);
             return;
         }
 
@@ -313,6 +353,7 @@ class AutomationHacks
                 const state = this.__internal__hackStates.get(settingPrefix);
                 return state && state.enabled ? state.value : 1;
             });
+            console.log(`[AutomationHacks] Registered multiplier bonus for ${settingPrefix} (key: ${key})`);
         }
         catch (e)
         {
@@ -330,19 +371,20 @@ class AutomationHacks
 
         if (isOakItem)
         {
-            // Oak items hacks: direct SET
+            // Oak items hacks: SET bonus values, restore originals when disabled
             const oakItem = App.game.oakItems.itemList[key];
             if (oakItem)
             {
+                const original = this.__internal__originalOakValues.get(settingPrefix);
                 if (enable)
                 {
                     oakItem.bonusList = [customValue, customValue, customValue, customValue, customValue, customValue];
                     oakItem.inactiveBonus = customValue;
                 }
-                else
+                else if (original)
                 {
-                    oakItem.bonusList = [10, 10, 10, 10, 10, 10];
-                    oakItem.inactiveBonus = 10;
+                    oakItem.bonusList = [...original.bonusList];
+                    oakItem.inactiveBonus = original.inactiveBonus;
                 }
             }
         }
