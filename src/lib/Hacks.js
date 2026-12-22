@@ -13,9 +13,9 @@ class AutomationHacks
     /**
      * @brief Hacks definition table
      *        Each entry: [key, displayName, defaultMultiplier, settingPrefix, isOakItem]
-     *        - key: oak item index (number) or multiplier name (string)
+     *        - key: oak item index (number) or multiplier type (string)
      *        - isOakItem: true → uses App.game.oakItems.itemList[key]
-     *                     false → uses App.game.multiplier.addBonus(key, ...)
+     *                     false → affects App.game.multiplier.getBonus(key)
      */
     static HacksList = [
         [0, "Catch rate", 10, "CatchRate", true],
@@ -34,13 +34,25 @@ class AutomationHacks
         [10, "Mine damage", 100, "MineDamage", true]
     ];
 
+    /**
+     * @brief Maps game multiplier type strings to setting prefixes
+     */
+    static TypeToSettingPrefix = {
+        "shiny": "ShinyChance",
+        "roaming": "RoamingChance",
+        "exp": "Experience",
+        "eggStep": "EggStep",
+        "money": "Money",
+        "dungeonToken": "DungeonToken",
+        "clickAttack": "ClickAttack",
+        "pokemonAttack": "PokemonAttack"
+    };
+
     static getSettingId(settingPrefix) { return `Hacks-${settingPrefix}-Enabled`; }
     static getValueSettingId(settingPrefix) { return `Hacks-${settingPrefix}-Value`; }
 
     /**
      * @brief Internal state for each multiplier-based hack.
-     *        A single bonus function is registered per hack at finalize,
-     *        and this state is updated on toggle instead of adding new bonuses.
      */
     static __internal__hackStates = new Map();
 
@@ -78,11 +90,11 @@ class AutomationHacks
     }
 
     /**
-     * @brief Finalize step: verify each hack, save originals, register bonuses, restore state
+     * @brief Finalize step: save oak originals, apply getBonus wrapper, restore state
      */
     static __internal__finalize()
     {
-        console.log("[AutomationHacks] Finalize — verifying all hacks...");
+        console.log("[AutomationHacks] Finalize — setting up hacks...");
 
         for (const hack of this.HacksList)
         {
@@ -113,11 +125,58 @@ class AutomationHacks
             }
             else
             {
-                this.__internal__registerMultiplierBonus(hack);
+                // Initialize state for multiplier hacks
+                const [, , defaultMultiplier] = hack;
+                this.__internal__hackStates.set(settingPrefix, { enabled: false, value: defaultMultiplier });
             }
         }
 
+        this.__internal__applyGetBonusWrapper();
         this.__internal__restoreState();
+    }
+
+    /**
+     * @brief Overrides getBonus on all multiplier instances to apply hack multipliers.
+     *        This is more robust than addBonus because it intercepts the call directly.
+     */
+    static __internal__applyGetBonusWrapper()
+    {
+        const instances = new Set();
+        if (App.game?.multiplier) instances.add(App.game.multiplier);
+        if (App.game?.party?.multiplier) instances.add(App.game.party.multiplier);
+
+        for (const mult of instances)
+        {
+            if (mult.__automationHacksWrapped)
+            {
+                continue;
+            }
+            mult.__automationHacksWrapped = true;
+
+            const originalGetBonus = mult.getBonus.bind(mult);
+            mult.getBonus = function(type, useBonus)
+            {
+                const result = originalGetBonus(type, useBonus);
+                const prefix = AutomationHacks.TypeToSettingPrefix[type];
+                if (prefix)
+                {
+                    const state = AutomationHacks.__internal__hackStates.get(prefix);
+                    if (state && state.enabled)
+                    {
+                        console.log(`[AutomationHacks] getBonus("${type}") wrapped → ${result} × ${state.value} = ${result * state.value}`);
+                        return result * state.value;
+                    }
+                }
+                return result;
+            };
+
+            console.log(`[AutomationHacks] ✓ getBonus wrapper applied to multiplier instance`);
+        }
+
+        if (instances.size === 0)
+        {
+            console.warn("[AutomationHacks] ✗ No multiplier instance found to wrap");
+        }
     }
 
     /**
@@ -382,72 +441,6 @@ class AutomationHacks
     }
 
     /**
-     * @brief Registers a single bonus function for a multiplier hack.
-     *        Called once at finalize. The bonus reads from __internal__hackStates.
-     */
-    static __internal__registerMultiplierBonus(hack)
-    {
-        const [key, displayName, defaultMultiplier, settingPrefix, isOakItem] = hack;
-
-        if (isOakItem)
-        {
-            return;
-        }
-
-        // Skip if game multiplier is not available
-        if (typeof App === 'undefined' || !App.game || !App.game.multiplier)
-        {
-            console.warn(`[AutomationHacks] ✗ ${displayName}: App.game.multiplier not available`);
-            return;
-        }
-
-        if (typeof App.game.multiplier.addBonus !== 'function')
-        {
-            console.warn(`[AutomationHacks] ✗ ${displayName}: multiplier.addBonus is not a function`);
-            return;
-        }
-
-        // Initialize state
-        this.__internal__hackStates.set(settingPrefix, { enabled: false, value: defaultMultiplier, lastLoggedValue: null });
-
-        // DIAGNOSTIC: check multiplier instance identity and array state
-        try
-        {
-            const sameInstance = App.game.multiplier === App.game.party?.multiplier;
-            const arrBefore = App.game.multiplier.multipliers?.[key]?.length;
-            console.log(`[AutomationHacks] DIAG ${settingPrefix}: sameInstance=${sameInstance}, arrayLengthBefore=${arrBefore}`);
-        }
-        catch (e)
-        {
-            console.warn(`[AutomationHacks] DIAG ${settingPrefix}: diagnostic failed`, e);
-        }
-
-        // Register a single bonus that reads from state.
-        // NOTE: the game's Multiplier.addBonus(type, bonusFunction, source) expects 3 args.
-        try
-        {
-            App.game.multiplier.addBonus(key, () =>
-            {
-                const state = this.__internal__hackStates.get(settingPrefix);
-                const result = state && state.enabled ? state.value : 1;
-                // Throttled log: only log when the returned value changes
-                if (state && state.lastLoggedValue !== result)
-                {
-                    state.lastLoggedValue = result;
-                    console.log(`[AutomationHacks] bonus "${key}" called by game → returning ${result}`);
-                }
-                return result;
-            }, 'AutomationHacks');
-            const arrAfter = App.game.multiplier.multipliers?.[key]?.length;
-            console.log(`[AutomationHacks] ✓ ${displayName}: multiplier bonus registered (key: "${key}", source: "AutomationHacks", arrayLengthAfter=${arrAfter})`);
-        }
-        catch (e)
-        {
-            console.error(`[AutomationHacks] ✗ ${displayName}: failed to register bonus`, e);
-        }
-    }
-
-    /**
      * @brief Applies or reverts a hack with its configured multiplier value
      */
     static __internal__applyHack(hack, enable)
@@ -478,7 +471,7 @@ class AutomationHacks
         }
         else
         {
-            // Multiplier hacks: update internal state, single bonus function reads it
+            // Multiplier hacks: update internal state, getBonus wrapper reads it
             const state = this.__internal__hackStates.get(settingPrefix);
             if (state)
             {
@@ -488,9 +481,8 @@ class AutomationHacks
             }
             else
             {
-                console.warn(`[AutomationHacks] ${settingPrefix}: state NOT found in hackStates (bonus not registered?)`);
+                console.warn(`[AutomationHacks] ${settingPrefix}: state NOT found in hackStates`);
             }
-            // If state not found (bonus not registered), silently ignore
         }
     }
 
