@@ -224,7 +224,7 @@ class AutomationHacks
         // Helper to apply value changes
         const applyValue = function(newValue)
         {
-            const clamped = Math.max(1, newValue);
+            const clamped = Math.max(0, newValue);
             valueInput.innerHTML = clamped;
             Automation.Utils.LocalStorage.setValue(valueSettingId, clamped);
             const masterOn = Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true";
@@ -233,6 +233,7 @@ class AutomationHacks
             {
                 this.__internal__applyHack(hack, true);
             }
+            console.log(`[AutomationHacks] ${displayName} value set to ${clamped} (master:${masterOn}, individual:${individualOn})`);
         }.bind(this);
 
         // − button: subtract the initial (default) multiplier value
@@ -252,14 +253,16 @@ class AutomationHacks
         valueInput.innerHTML = Automation.Utils.LocalStorage.getValue(valueSettingId) || defaultMultiplier;
         valueInput.oninput = function()
         {
-            const value = parseInt(valueInput.innerText) || defaultMultiplier;
-            Automation.Utils.LocalStorage.setValue(valueSettingId, value);
+            const value = parseInt(valueInput.innerText);
+            const clamped = isNaN(value) ? defaultMultiplier : Math.max(0, value);
+            Automation.Utils.LocalStorage.setValue(valueSettingId, clamped);
             const masterOn = Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true";
             const individualOn = Automation.Utils.LocalStorage.getValue(enabledSettingId) === "true";
             if (masterOn && individualOn)
             {
                 this.__internal__applyHack(hack, true);
             }
+            console.log(`[AutomationHacks] ${displayName} value set to ${clamped} via input (master:${masterOn}, individual:${individualOn})`);
         }.bind(this);
         controls.appendChild(valueInput);
 
@@ -456,6 +459,11 @@ class AutomationHacks
             {
                 state.enabled = enable;
                 state.value = customValue;
+                console.log(`[AutomationHacks] ${settingPrefix}: state updated → enabled=${enable}, value=${customValue}`);
+            }
+            else
+            {
+                console.warn(`[AutomationHacks] ${settingPrefix}: state NOT found in hackStates (bonus not registered?)`);
             }
             // If state not found (bonus not registered), silently ignore
         }
