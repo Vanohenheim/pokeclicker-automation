@@ -31,8 +31,7 @@ class AutomationHacks
         [8, "Berry mutation", 100, "BerryMutation", true],
         [9, "Berry replant", 100, "BerryReplant", true],
         [7, "Mine energy", 100, "MineEnergy", true],
-        [10, "Mine damage", 100, "MineDamage", true],
-        [11, "Mine award", 100, "MineAward", true]
+        [10, "Mine damage", 100, "MineDamage", true]
     ];
 
     static getSettingId(settingPrefix) { return `Hacks-${settingPrefix}-Enabled`; }
@@ -79,14 +78,15 @@ class AutomationHacks
     }
 
     /**
-     * @brief Finalize step: register bonuses, save original values, restore state
+     * @brief Finalize step: verify each hack, save originals, register bonuses, restore state
      */
     static __internal__finalize()
     {
-        // Save original oak item values and register multiplier bonuses
+        console.log("[AutomationHacks] Finalize — verifying all hacks...");
+
         for (const hack of this.HacksList)
         {
-            const [key, , , settingPrefix, isOakItem] = hack;
+            const [key, displayName, , settingPrefix, isOakItem] = hack;
 
             if (isOakItem)
             {
@@ -99,11 +99,16 @@ class AutomationHacks
                             bonusList: [...oakItem.bonusList],
                             inactiveBonus: oakItem.inactiveBonus
                         });
+                        console.log(`[AutomationHacks] ✓ ${displayName}: oak itemList[${key}] found`);
+                    }
+                    else
+                    {
+                        console.warn(`[AutomationHacks] ✗ ${displayName}: oak itemList[${key}] NOT FOUND`);
                     }
                 }
                 catch (e)
                 {
-                    console.error(`[AutomationHacks] Failed to save oak item ${settingPrefix}:`, e);
+                    console.error(`[AutomationHacks] ✗ ${displayName}: error saving oak item`, e);
                 }
             }
             else
@@ -156,13 +161,29 @@ class AutomationHacks
             .hack-row .hack-controls {
                 display: flex;
                 align-items: center;
-                gap: 4px;
+                gap: 3px;
             }
             .hack-row input {
                 width: 35px !important;
                 text-align: center;
                 padding: 0 2px !important;
                 font-size: 0.8em !important;
+            }
+            .hack-row .hack-step-btn {
+                cursor: pointer;
+                user-select: none;
+                width: 16px;
+                height: 16px;
+                line-height: 14px;
+                text-align: center;
+                border: 1px solid #aaaaaa;
+                border-radius: 3px;
+                background-color: #444444;
+                color: #eeeeee;
+                font-size: 0.8em;
+            }
+            .hack-row .hack-step-btn:hover {
+                background-color: #555555;
             }
             .hack-row.locked {
                 opacity: 0.4;
@@ -181,7 +202,7 @@ class AutomationHacks
     }
 
     /**
-     * @brief Builds a compact hack row
+     * @brief Builds a compact hack row with −/+ step buttons and free text input
      */
     static __internal__buildHackRow(hack, parent)
     {
@@ -200,7 +221,33 @@ class AutomationHacks
         const controls = document.createElement("span");
         controls.className = "hack-controls";
 
-        // Value input
+        // Helper to apply value changes
+        const applyValue = function(newValue)
+        {
+            const clamped = Math.max(1, newValue);
+            valueInput.innerHTML = clamped;
+            Automation.Utils.LocalStorage.setValue(valueSettingId, clamped);
+            const masterOn = Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true";
+            const individualOn = Automation.Utils.LocalStorage.getValue(enabledSettingId) === "true";
+            if (masterOn && individualOn)
+            {
+                this.__internal__applyHack(hack, true);
+            }
+        }.bind(this);
+
+        // − button: subtract the initial (default) multiplier value
+        const minusBtn = document.createElement("span");
+        minusBtn.className = "hack-step-btn";
+        minusBtn.textContent = "−";
+        minusBtn.title = `−${defaultMultiplier} (initial value)`;
+        minusBtn.onclick = function()
+        {
+            const current = parseInt(valueInput.innerText) || defaultMultiplier;
+            applyValue(current - defaultMultiplier);
+        };
+        controls.appendChild(minusBtn);
+
+        // Value input (freely editable)
         const valueInput = Automation.Menu.createTextInputElement(4, "[0-9]");
         valueInput.innerHTML = Automation.Utils.LocalStorage.getValue(valueSettingId) || defaultMultiplier;
         valueInput.oninput = function()
@@ -214,8 +261,21 @@ class AutomationHacks
                 this.__internal__applyHack(hack, true);
             }
         }.bind(this);
-        controls.appendChild(document.createTextNode("x"));
         controls.appendChild(valueInput);
+
+        // + button: add the initial (default) multiplier value
+        const plusBtn = document.createElement("span");
+        plusBtn.className = "hack-step-btn";
+        plusBtn.textContent = "+";
+        plusBtn.title = `+${defaultMultiplier} (initial value)`;
+        plusBtn.onclick = function()
+        {
+            const current = parseInt(valueInput.innerText) || defaultMultiplier;
+            applyValue(current + defaultMultiplier);
+        };
+        controls.appendChild(plusBtn);
+
+        controls.appendChild(document.createTextNode("x"));
 
         // Toggle
         const toggle = Automation.Menu.addLocalStorageBoundToggleButton(enabledSettingId);
@@ -322,7 +382,7 @@ class AutomationHacks
      */
     static __internal__registerMultiplierBonus(hack)
     {
-        const [key, , defaultMultiplier, settingPrefix, isOakItem] = hack;
+        const [key, displayName, defaultMultiplier, settingPrefix, isOakItem] = hack;
 
         if (isOakItem)
         {
@@ -332,13 +392,13 @@ class AutomationHacks
         // Skip if game multiplier is not available
         if (typeof App === 'undefined' || !App.game || !App.game.multiplier)
         {
-            console.warn(`[AutomationHacks] App.game.multiplier not available, cannot register ${settingPrefix}`);
+            console.warn(`[AutomationHacks] ✗ ${displayName}: App.game.multiplier not available`);
             return;
         }
 
         if (typeof App.game.multiplier.addBonus !== 'function')
         {
-            console.warn(`[AutomationHacks] multiplier.addBonus is not a function, cannot register ${settingPrefix}`);
+            console.warn(`[AutomationHacks] ✗ ${displayName}: multiplier.addBonus is not a function`);
             return;
         }
 
@@ -353,11 +413,11 @@ class AutomationHacks
                 const state = this.__internal__hackStates.get(settingPrefix);
                 return state && state.enabled ? state.value : 1;
             });
-            console.log(`[AutomationHacks] Registered multiplier bonus for ${settingPrefix} (key: ${key})`);
+            console.log(`[AutomationHacks] ✓ ${displayName}: multiplier bonus registered (key: "${key}")`);
         }
         catch (e)
         {
-            console.error(`[AutomationHacks] Failed to register bonus for ${settingPrefix}:`, e);
+            console.error(`[AutomationHacks] ✗ ${displayName}: failed to register bonus`, e);
         }
     }
 
