@@ -408,17 +408,25 @@ class AutomationHacks
         }
 
         // Initialize state
-        this.__internal__hackStates.set(settingPrefix, { enabled: false, value: defaultMultiplier });
+        this.__internal__hackStates.set(settingPrefix, { enabled: false, value: defaultMultiplier, lastLoggedValue: null });
 
-        // Register a single bonus that reads from state
+        // Register a single bonus that reads from state.
+        // NOTE: the game's Multiplier.addBonus(type, bonusFunction, source) expects 3 args.
         try
         {
             App.game.multiplier.addBonus(key, () =>
             {
                 const state = this.__internal__hackStates.get(settingPrefix);
-                return state && state.enabled ? state.value : 1;
-            });
-            console.log(`[AutomationHacks] ✓ ${displayName}: multiplier bonus registered (key: "${key}")`);
+                const result = state && state.enabled ? state.value : 1;
+                // Throttled log: only log when the returned value changes
+                if (state && state.lastLoggedValue !== result)
+                {
+                    state.lastLoggedValue = result;
+                    console.log(`[AutomationHacks] bonus "${key}" called by game → returning ${result}`);
+                }
+                return result;
+            }, 'AutomationHacks');
+            console.log(`[AutomationHacks] ✓ ${displayName}: multiplier bonus registered (key: "${key}", source: "AutomationHacks")`);
         }
         catch (e)
         {
