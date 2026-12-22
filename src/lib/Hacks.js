@@ -243,7 +243,8 @@ class AutomationHacks
         minusBtn.title = `−${defaultMultiplier} (initial value)`;
         minusBtn.onclick = function()
         {
-            const current = parseInt(valueInput.innerText) || defaultMultiplier;
+            const parsed = parseInt(valueInput.innerText);
+            const current = isNaN(parsed) ? defaultMultiplier : parsed;
             applyValue(current - defaultMultiplier);
         };
         controls.appendChild(minusBtn);
@@ -273,7 +274,8 @@ class AutomationHacks
         plusBtn.title = `+${defaultMultiplier} (initial value)`;
         plusBtn.onclick = function()
         {
-            const current = parseInt(valueInput.innerText) || defaultMultiplier;
+            const parsed = parseInt(valueInput.innerText);
+            const current = isNaN(parsed) ? defaultMultiplier : parsed;
             applyValue(current + defaultMultiplier);
         };
         controls.appendChild(plusBtn);
@@ -430,7 +432,9 @@ class AutomationHacks
     static __internal__applyHack(hack, enable)
     {
         const [key, , defaultMultiplier, settingPrefix, isOakItem] = hack;
-        const customValue = parseInt(Automation.Utils.LocalStorage.getValue(this.getValueSettingId(settingPrefix))) || defaultMultiplier;
+        const savedRaw = Automation.Utils.LocalStorage.getValue(this.getValueSettingId(settingPrefix));
+        const savedParsed = parseInt(savedRaw);
+        const customValue = isNaN(savedParsed) ? defaultMultiplier : Math.max(0, savedParsed);
 
         if (isOakItem)
         {
