@@ -447,10 +447,9 @@ class AutomationHacks
     }
 
     /**
-     * @brief Forces Knockout.js to re-evaluate UI computeds that depend on game state.
-     *        The game caches displayed values (e.g. click attack) in ko.computed
-     *        which don't depend on multiplier.getBonus(), so they don't refresh
-     *        when hack values change. Touching player region observables forces re-evaluation.
+     * @brief Forces UI refresh after hack value changes.
+     *        Private observables may be minified in the online build, so we
+     *        update displayed values directly in the DOM as a reliable fallback.
      */
     static __internal__notifyGameUI()
     {
@@ -464,7 +463,38 @@ class AutomationHacks
         }
         catch (e)
         {
-            // Silently ignore — UI notification is best-effort
+            // Silently ignore
+        }
+
+        // Direct DOM update for click attack display
+        this.__internal__updateClickAttackDisplay();
+    }
+
+    /**
+     * @brief Updates click attack displayed values directly in the DOM.
+     *        The game caches displayed values in ko.computed which don't
+     *        depend on multiplier.getBonus(), so they don't auto-refresh.
+     */
+    static __internal__updateClickAttackDisplay()
+    {
+        try
+        {
+            if (typeof App === 'undefined' || !App.game?.party)
+            {
+                return;
+            }
+            const clickAttack = App.game.party.calculateClickAttack();
+            const formatted = clickAttack.toLocaleString('en-US');
+
+            // Find all elements whose data-bind displays calculateClickAttack
+            document.querySelectorAll('[data-bind*="calculateClickAttack"]').forEach((el) =>
+            {
+                el.textContent = formatted;
+            });
+        }
+        catch (e)
+        {
+            // Silently ignore — DOM update is best-effort
         }
     }
 
