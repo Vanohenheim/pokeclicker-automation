@@ -194,8 +194,9 @@ class AutomationHacks
     }
 
     /**
-     * @brief Master switch: Off disables all hacks and locks individual toggles.
-     *        On unlocks individual toggles without activating any hack.
+     * @brief Master switch (kill switch behavior):
+     *        - Off: disables ALL hacks at game level without changing individual saved states
+     *        - On: restores each hack according to its individually saved toggle state
      */
     static toggleAllHacks(enable)
     {
@@ -204,16 +205,21 @@ class AutomationHacks
             enable = (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true");
         }
 
-        if (!enable)
+        for (const hack of this.HacksList)
         {
-            // Master OFF: disable all hacks
-            for (const hack of this.HacksList)
+            const [, , , settingPrefix] = hack;
+            if (enable)
             {
-                const [, , , settingPrefix] = hack;
+                // Master ON: restore hack according to its individual saved state
+                const individualEnabled = Automation.Utils.LocalStorage.getValue(this.getSettingId(settingPrefix)) === "true";
+                this.__internal__applyHack(hack, individualEnabled);
+            }
+            else
+            {
+                // Master OFF: force disable at game level, saved states untouched
                 this.__internal__applyHack(hack, false);
             }
         }
-        // Master ON: do nothing to individual hacks, just unlock toggles
 
         this.__internal__updateLockState();
     }
