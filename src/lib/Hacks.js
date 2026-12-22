@@ -117,6 +117,7 @@ class AutomationHacks
 
         for (const hack of this.HacksList)
         {
+            this.__internal__registerMultiplierBonus(hack);
             this.__internal__buildHackRow(hack, panel);
         }
 
@@ -254,23 +255,30 @@ class AutomationHacks
     }
 
     /**
+     * @brief Internal state for each multiplier-based hack.
+     *        A single bonus function is registered per hack at build time,
+     *        and this state is updated on toggle instead of adding new bonuses.
+     */
+    static __internal__hackStates = new Map();
+
+    /**
      * @brief Applies or reverts a hack with its configured multiplier value
      */
     static __internal__applyHack(hack, enable)
     {
         const [itemIndex, , defaultMultiplier, settingPrefix] = hack;
         const customValue = parseInt(Automation.Utils.LocalStorage.getValue(this.getValueSettingId(settingPrefix))) || defaultMultiplier;
-        const multiplierValue = enable ? customValue : 1;
 
         if ((itemIndex === 0) || (typeof itemIndex === 'number' && itemIndex > 8))
         {
+            // Oak items hacks: direct SET (works correctly)
             const oakItem = App.game.oakItems.itemList[itemIndex];
             if (oakItem)
             {
                 if (enable)
                 {
-                    oakItem.bonusList = [multiplierValue, multiplierValue, multiplierValue, multiplierValue, multiplierValue, multiplierValue];
-                    oakItem.inactiveBonus = multiplierValue;
+                    oakItem.bonusList = [customValue, customValue, customValue, customValue, customValue, customValue];
+                    oakItem.inactiveBonus = customValue;
                 }
                 else
                 {
@@ -281,8 +289,39 @@ class AutomationHacks
         }
         else
         {
-            App.game.multiplier.addBonus(itemIndex, () => multiplierValue);
+            // Multiplier hacks: update internal state, single bonus function reads it
+            const state = this.__internal__hackStates.get(settingPrefix);
+            if (state)
+            {
+                state.enabled = enable;
+                state.value = customValue;
+            }
         }
+    }
+
+    /**
+     * @brief Registers a single bonus function for a multiplier hack.
+     *        Called once at build time. The bonus reads from __internal__hackStates.
+     */
+    static __internal__registerMultiplierBonus(hack)
+    {
+        const [itemIndex, , defaultMultiplier, settingPrefix] = hack;
+
+        // Skip oak item hacks
+        if ((itemIndex === 0) || (typeof itemIndex === 'number' && itemIndex > 8))
+        {
+            return;
+        }
+
+        // Initialize state
+        this.__internal__hackStates.set(settingPrefix, { enabled: false, value: defaultMultiplier });
+
+        // Register a single bonus that reads from state
+        App.game.multiplier.addBonus(itemIndex, () =>
+        {
+            const state = this.__internal__hackStates.get(settingPrefix);
+            return state && state.enabled ? state.value : 1;
+        });
     }
 
     static resetAllHacks()
