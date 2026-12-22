@@ -447,6 +447,28 @@ class AutomationHacks
     }
 
     /**
+     * @brief Forces Knockout.js to re-evaluate UI computeds that depend on game state.
+     *        The game caches displayed values (e.g. click attack) in ko.computed
+     *        which don't depend on multiplier.getBonus(), so they don't refresh
+     *        when hack values change. Touching player region observables forces re-evaluation.
+     */
+    static __internal__notifyGameUI()
+    {
+        try
+        {
+            if (typeof player !== 'undefined')
+            {
+                player._region?.valueHasMutated?.();
+                player._subregion?.valueHasMutated?.();
+            }
+        }
+        catch (e)
+        {
+            // Silently ignore — UI notification is best-effort
+        }
+    }
+
+    /**
      * @brief Applies or reverts a hack with its configured multiplier value
      */
     static __internal__applyHack(hack, enable)
@@ -490,6 +512,9 @@ class AutomationHacks
                 console.warn(`[AutomationHacks] ${settingPrefix}: state NOT found in hackStates`);
             }
         }
+
+        // Force UI refresh so displayed values update
+        this.__internal__notifyGameUI();
     }
 
     static resetAllHacks()
