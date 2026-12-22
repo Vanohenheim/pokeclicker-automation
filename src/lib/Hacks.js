@@ -62,6 +62,26 @@ class AutomationHacks
     static __internal__originalOakValues = new Map();
 
     /**
+     * @brief Prevents double finalization which would save hacked values as "originals".
+     */
+    static __internal__finalized = false;
+
+    /**
+     * @brief Interval watching for multiplier instance changes to re-apply the wrapper.
+     */
+    static __internal__watcher = null;
+
+    /**
+     * @brief Debug logging flag. Set to true to enable verbose console output.
+     */
+    static __internal__debug = false;
+
+    static __internal__log(...args)
+    {
+        if (this.__internal__debug) console.log(...args);
+    }
+
+    /**
      * @brief Builds the menu
      *
      * @param initStep: The current automation init step
@@ -94,7 +114,13 @@ class AutomationHacks
      */
     static __internal__finalize()
     {
-        console.log("[AutomationHacks] Finalize — setting up hacks...");
+        if (this.__internal__finalized)
+        {
+            return;
+        }
+        this.__internal__finalized = true;
+
+        this.__internal__log("[AutomationHacks] Finalize — setting up hacks...");
 
         for (const hack of this.HacksList)
         {
@@ -111,7 +137,7 @@ class AutomationHacks
                             bonusList: [...oakItem.bonusList],
                             inactiveBonus: oakItem.inactiveBonus
                         });
-                        console.log(`[AutomationHacks] ✓ ${displayName}: oak itemList[${key}] found`);
+                        this.__internal__log(`[AutomationHacks] ✓ ${displayName}: oak itemList[${key}] found`);
                     }
                     else
                     {
@@ -138,6 +164,7 @@ class AutomationHacks
     /**
      * @brief Overrides getBonus on all multiplier instances to apply hack multipliers.
      *        This is more robust than addBonus because it intercepts the call directly.
+     *        A watcher re-applies the wrapper if the multiplier instance is recreated.
      */
     static __internal__applyGetBonusWrapper()
     {
@@ -163,25 +190,24 @@ class AutomationHacks
                     const state = AutomationHacks.__internal__hackStates.get(prefix);
                     if (state && state.enabled)
                     {
-                        // Only log on state change, not on every call (avoids console spam)
-                        const logKey = `${type}:${state.enabled}:${state.value}`;
-                        if (state.lastLoggedKey !== logKey)
-                        {
-                            state.lastLoggedKey = logKey;
-                            console.log(`[AutomationHacks] getBonus("${type}") wrapped → ${result} × ${state.value} = ${result * state.value}`);
-                        }
                         return result * state.value;
                     }
                 }
                 return result;
             };
 
-            console.log(`[AutomationHacks] ✓ getBonus wrapper applied to multiplier instance`);
+            this.__internal__log("[AutomationHacks] ✓ getBonus wrapper applied to multiplier instance");
         }
 
         if (instances.size === 0)
         {
             console.warn("[AutomationHacks] ✗ No multiplier instance found to wrap");
+        }
+
+        // Start a watcher to re-apply the wrapper if the multiplier instance is recreated
+        if (this.__internal__watcher === null)
+        {
+            this.__internal__watcher = setInterval(() => this.__internal__applyGetBonusWrapper(), 5000);
         }
     }
 
@@ -298,7 +324,7 @@ class AutomationHacks
             {
                 this.__internal__applyHack(hack, true);
             }
-            console.log(`[AutomationHacks] ${displayName} value set to ${clamped} (master:${masterOn}, individual:${individualOn})`);
+            this.__internal__log(`[AutomationHacks] ${displayName} value set to ${clamped} (master:${masterOn}, individual:${individualOn})`);
         }.bind(this);
 
         // − button: subtract the initial (default) multiplier value
@@ -328,7 +354,7 @@ class AutomationHacks
             {
                 this.__internal__applyHack(hack, true);
             }
-            console.log(`[AutomationHacks] ${displayName} value set to ${clamped} via input (master:${masterOn}, individual:${individualOn})`);
+            this.__internal__log(`[AutomationHacks] ${displayName} value set to ${clamped} via input (master:${masterOn}, individual:${individualOn})`);
         }.bind(this);
         controls.appendChild(valueInput);
 
@@ -449,7 +475,7 @@ class AutomationHacks
     /**
      * @brief Forces UI refresh after hack value changes.
      *        Private observables may be minified in the online build, so we
-     *        update displayed values directly in the DOM as a reliable fallback.
+     *        also update displayed values directly in the DOM as a reliable fallback.
      */
     static __internal__notifyGameUI()
     {
@@ -465,9 +491,6 @@ class AutomationHacks
         {
             // Silently ignore
         }
-
-        // Direct DOM update for click attack display
-        this.__internal__updateClickAttackDisplay();
     }
 
     /**
@@ -535,7 +558,7 @@ class AutomationHacks
             {
                 state.enabled = enable;
                 state.value = customValue;
-                console.log(`[AutomationHacks] ${settingPrefix}: state updated → enabled=${enable}, value=${customValue}`);
+                this.__internal__log(`[AutomationHacks] ${settingPrefix}: state updated → enabled=${enable}, value=${customValue}`);
             }
             else
             {
@@ -545,6 +568,12 @@ class AutomationHacks
 
         // Force UI refresh so displayed values update
         this.__internal__notifyGameUI();
+
+        // Only update click attack display when the click attack hack is affected
+        if (settingPrefix === "ClickAttack")
+        {
+            this.__internal__updateClickAttackDisplay();
+        }
     }
 
     static resetAllHacks()
