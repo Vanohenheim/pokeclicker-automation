@@ -12,28 +12,38 @@ class AutomationHacks
 
     /**
      * @brief Hacks definition table
-     *        Each entry: [oakItemIndex or multiplierName, displayName, defaultMultiplier, settingPrefix]
+     *        Each entry: [key, displayName, defaultMultiplier, settingPrefix, isOakItem]
+     *        - key: oak item index (number) or multiplier name (string)
+     *        - isOakItem: true → uses App.game.oakItems.itemList[key]
+     *                     false → uses App.game.multiplier.addBonus(key, ...)
      */
     static HacksList = [
-        [0, "Catch rate", 10, "CatchRate"],
-        ["shiny", "Shiny chance", 10, "ShinyChance"],
-        ["roaming", "Roaming chance", 10, "RoamingChance"],
-        ["exp", "Experience", 10, "Experience"],
-        [4, "Egg step", 10, "EggStep"],
-        ["money", "Money", 50, "Money"],
-        ["dungeonToken", "Dungeon token", 50, "DungeonToken"],
-        ["clickAttack", "Click attack", 100, "ClickAttack"],
-        ["pokemonAttack", "Pokemon attack", 100, "PokemonAttack"],
-        [4, "Berry growth", 100, "BerryGrowth"],
-        [8, "Berry mutation", 100, "BerryMutation"],
-        [9, "Berry replant", 100, "BerryReplant"],
-        [7, "Mine energy", 100, "MineEnergy"],
-        [10, "Mine damage", 100, "MineDamage"],
-        [11, "Mine award", 100, "MineAward"]
+        [0, "Catch rate", 10, "CatchRate", true],
+        ["shiny", "Shiny chance", 10, "ShinyChance", false],
+        ["roaming", "Roaming chance", 10, "RoamingChance", false],
+        ["exp", "Experience", 10, "Experience", false],
+        ["eggStep", "Egg step", 10, "EggStep", false],
+        ["money", "Money", 50, "Money", false],
+        ["dungeonToken", "Dungeon token", 50, "DungeonToken", false],
+        ["clickAttack", "Click attack", 100, "ClickAttack", false],
+        ["pokemonAttack", "Pokemon attack", 100, "PokemonAttack", false],
+        [4, "Berry growth", 100, "BerryGrowth", true],
+        [8, "Berry mutation", 100, "BerryMutation", true],
+        [9, "Berry replant", 100, "BerryReplant", true],
+        [7, "Mine energy", 100, "MineEnergy", true],
+        [10, "Mine damage", 100, "MineDamage", true],
+        [11, "Mine award", 100, "MineAward", true]
     ];
 
     static getSettingId(settingPrefix) { return `Hacks-${settingPrefix}-Enabled`; }
     static getValueSettingId(settingPrefix) { return `Hacks-${settingPrefix}-Value`; }
+
+    /**
+     * @brief Internal state for each multiplier-based hack.
+     *        A single bonus function is registered per hack at finalize,
+     *        and this state is updated on toggle instead of adding new bonuses.
+     */
+    static __internal__hackStates = new Map();
 
     /**
      * @brief Builds the menu
@@ -86,8 +96,8 @@ class AutomationHacks
         Automation.Menu.addSeparator(this.__internal__hacksContainer);
 
         const hacksTooltip = "Master switch for all hacks\n"
-                           + "Off = all hacks disabled and individual toggles locked\n"
-                           + "On = individual toggles are unlocked (hacks not auto-activated)";
+                           + "Off = all hacks disabled at game level\n"
+                           + "On = each hack follows its individual toggle";
         const hacksButton =
             Automation.Menu.addAutomationButton("Hacks", this.Settings.FeatureEnabled, hacksTooltip, this.__internal__hacksContainer);
         hacksButton.addEventListener("click", this.toggleAllHacks.bind(this), false);
@@ -141,7 +151,7 @@ class AutomationHacks
      */
     static __internal__buildHackRow(hack, parent)
     {
-        const [itemIndex, displayName, defaultMultiplier, settingPrefix] = hack;
+        const [, displayName, defaultMultiplier, settingPrefix] = hack;
         const enabledSettingId = this.getSettingId(settingPrefix);
         const valueSettingId = this.getValueSettingId(settingPrefix);
 
@@ -163,8 +173,9 @@ class AutomationHacks
         {
             const value = parseInt(valueInput.innerText) || defaultMultiplier;
             Automation.Utils.LocalStorage.setValue(valueSettingId, value);
-            if (Automation.Utils.LocalStorage.getValue(enabledSettingId) === "true"
-                && Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true")
+            const masterOn = Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true";
+            const individualOn = Automation.Utils.LocalStorage.getValue(enabledSettingId) === "true";
+            if (masterOn && individualOn)
             {
                 this.__internal__applyHack(hack, true);
             }
@@ -272,24 +283,55 @@ class AutomationHacks
     }
 
     /**
-     * @brief Internal state for each multiplier-based hack.
-     *        A single bonus function is registered per hack at build time,
-     *        and this state is updated on toggle instead of adding new bonuses.
+     * @brief Registers a single bonus function for a multiplier hack.
+     *        Called once at finalize. The bonus reads from __internal__hackStates.
      */
-    static __internal__hackStates = new Map();
+    static __internal__registerMultiplierBonus(hack)
+    {
+        const [key, , defaultMultiplier, settingPrefix, isOakItem] = hack;
+
+        // Skip oak item hacks
+        if (isOakItem)
+        {
+            return;
+        }
+
+        // Skip if game multiplier is not available
+        if (typeof App === 'undefined' || !App.game || !App.game.multiplier)
+        {
+            return;
+        }
+
+        // Initialize state
+        this.__internal__hackStates.set(settingPrefix, { enabled: false, value: defaultMultiplier });
+
+        // Register a single bonus that reads from state
+        try
+        {
+            App.game.multiplier.addBonus(key, () =>
+            {
+                const state = this.__internal__hackStates.get(settingPrefix);
+                return state && state.enabled ? state.value : 1;
+            });
+        }
+        catch (e)
+        {
+            console.error(`[AutomationHacks] Failed to register bonus for ${settingPrefix}:`, e);
+        }
+    }
 
     /**
      * @brief Applies or reverts a hack with its configured multiplier value
      */
     static __internal__applyHack(hack, enable)
     {
-        const [itemIndex, , defaultMultiplier, settingPrefix] = hack;
+        const [key, , defaultMultiplier, settingPrefix, isOakItem] = hack;
         const customValue = parseInt(Automation.Utils.LocalStorage.getValue(this.getValueSettingId(settingPrefix))) || defaultMultiplier;
 
-        if ((itemIndex === 0) || (typeof itemIndex === 'number' && itemIndex > 8))
+        if (isOakItem)
         {
-            // Oak items hacks: direct SET (works correctly)
-            const oakItem = App.game.oakItems.itemList[itemIndex];
+            // Oak items hacks: direct SET
+            const oakItem = App.game.oakItems.itemList[key];
             if (oakItem)
             {
                 if (enable)
@@ -314,44 +356,6 @@ class AutomationHacks
                 state.value = customValue;
             }
             // If state not found (bonus not registered), silently ignore
-        }
-    }
-
-    /**
-     * @brief Registers a single bonus function for a multiplier hack.
-     *        Called once at build time. The bonus reads from __internal__hackStates.
-     */
-    static __internal__registerMultiplierBonus(hack)
-    {
-        const [itemIndex, , defaultMultiplier, settingPrefix] = hack;
-
-        // Skip oak item hacks
-        if ((itemIndex === 0) || (typeof itemIndex === 'number' && itemIndex > 8))
-        {
-            return;
-        }
-
-        // Skip if game multiplier is not available
-        if (typeof App === 'undefined' || !App.game || !App.game.multiplier)
-        {
-            return;
-        }
-
-        // Initialize state
-        this.__internal__hackStates.set(settingPrefix, { enabled: false, value: defaultMultiplier });
-
-        // Register a single bonus that reads from state
-        try
-        {
-            App.game.multiplier.addBonus(itemIndex, () =>
-            {
-                const state = this.__internal__hackStates.get(settingPrefix);
-                return state && state.enabled ? state.value : 1;
-            });
-        }
-        catch (e)
-        {
-            console.error(`[AutomationHacks] Failed to register bonus for ${settingPrefix}:`, e);
         }
     }
 
